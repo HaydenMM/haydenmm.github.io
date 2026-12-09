@@ -3,7 +3,7 @@ layout: post
 title: "Memory Layers, Simplified"
 date: 2026-12-08
 author: Hayden Moore
-excerpt: "A memory layer gives a language model a huge trainable lookup table that it reads only a few rows at a time — lots of storage for very little extra compute per token."
+excerpt: "A memory layer gives a language model a huge trainable lookup table that it reads only a few rows at a time, lots of storage for very little extra compute per token."
 ---
 
 <script>
