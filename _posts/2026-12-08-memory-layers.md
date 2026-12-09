@@ -23,7 +23,7 @@ A memory layer is a trainable key-value table. For each token, the model looks u
 - **Knowledge that can be isolated:** a fact can live in a handful of specific rows instead of being spread across the whole network.
 - **Dedicated room for facts:** part of the model is set aside purely for storing and retrieving knowledge.
 
-![dense vs memory layers]({{ '/assets/blog/memory-layers/mem.png' | relative_url }})
+![dense vs memory layers]({{ '/assets/blog/memory-layers/mem_1.png' | relative_url }})
 
 ## The lookup in plain math
 
