@@ -23,6 +23,8 @@ title: Hayden Moore
       <a href="https://www.linkedin.com/in/hayden-moore/">LinkedIn</a>
       <span>/</span>
       <a href="https://github.com/HaydenMM">GitHub</a>
+      <span>/</span>
+      <a href="{{ '/blog/' | relative_url }}">Blog</a>
     </p>
   </div>
 </div>
