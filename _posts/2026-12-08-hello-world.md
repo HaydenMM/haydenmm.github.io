@@ -74,6 +74,8 @@ So the model scores the \\(n\\) first-half keys and keeps the best \\(k\\), does
 
 $$\underbrace{n}_{\text{first half}} + \underbrace{n}_{\text{second half}} + \underbrace{k^2}_{\text{pairs}} \quad \text{scores, instead of} \quad n^2$$
 
+![product key trick]({{ '/assets/blog/memory-layers/trick.png' | relative_url }})
+
 ## What the model looks like
 
 A memory model is an ordinary transformer in which some feed-forward layers are swapped for a memory layer. Here is the tiny model we use throughout, as PyTorch prints it:
