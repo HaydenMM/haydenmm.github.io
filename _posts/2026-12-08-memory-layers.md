@@ -51,10 +51,6 @@ For each token, starting from its hidden state \\(h\\) (the vector the model car
 
    $$m(h) = \sum_{i \in I} w_i \, v_i \qquad h \leftarrow h + m(h)$$
 
-Real memory layers run several of these lookups side by side, called **heads**, each with its own query, and add their results. Our toy model uses 2 heads that each keep 8 rows, so every token reads 16 rows.
-
-There is one catch. Step 2 compares the query with all \\(N\\) keys. With a million rows, that is a million dot products for every token, which defeats the purpose. The next section fixes this.
-
 ## The product-key trick
 
 *Splitting every key into two halves lets the model find the best rows of an \\(n \times n\\) table by scoring only \\(2n + k^2\\) candidates instead of all \\(n^2\\) rows. This is what makes very large tables affordable.*
