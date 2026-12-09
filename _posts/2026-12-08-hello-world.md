@@ -72,35 +72,6 @@ So the model scores the \\(n\\) first-half keys and keeps the best \\(k\\), does
 
 $$\underbrace{n}_{\text{first half}} + \underbrace{n}_{\text{second half}} + \underbrace{k^2}_{\text{pairs}} \quad \text{scores, instead of} \quad n^2$$
 
-### A tiny worked example
-
-Take \\(n = 4\\) half-keys per side (so 16 rows) and keep \\(k = 2\\). The query's halves score the half-keys like this:
-
-| Half | Scores for keys 0, 1, 2, 3 | Best 2 |
-|---|---|---|
-| First half | 0.9, 0.1, 0.7, −0.2 | key 0 (0.9), key 2 (0.7) |
-| Second half | −0.3, 0.8, 0.2, 0.5 | key 1 (0.8), key 3 (0.5) |
-
-That leaves 2 × 2 = 4 candidate rows:
-
-| Pair (i, j) | Row = 4i + j | Score |
-|---|---|---|
-| (0, 1) | 1 | 0.9 + 0.8 = 1.7 |
-| (2, 1) | 9 | 0.7 + 0.8 = 1.5 |
-| (0, 3) | 3 | 0.9 + 0.5 = 1.4 |
-| (2, 3) | 11 | 0.7 + 0.5 = 1.2 |
-
-Rows 1 and 9 win. The softmax of 1.7 and 1.5 gives weights of about 0.55 and 0.45, so the output is \\(0.55\,v_1 + 0.45\,v_9\\). The other 14 rows are never touched.
-
-### What it saves at real sizes
-
-| Table | Rows (n²) | Rows kept per head (k) | Scores with the trick (2n + k²) | Scores without it (n²) |
-|---|---:|---:|---:|---:|
-| Our toy model (n = 32) | 1,024 | 8 | 128 | 1,024 |
-| A million-row table (n = 1,000) | 1,000,000 | 32 | 3,024 | 1,000,000 |
-
-The saving grows with the table: 8× fewer scores for the toy, about 330× fewer for a million rows.
-
 ## What the model looks like
 
 A memory model is an ordinary transformer in which some feed-forward layers are swapped for a memory layer. Here is the tiny model we use throughout, as PyTorch prints it:
@@ -166,17 +137,7 @@ The two blocks are identical except for their last part: block 0 ends in a norma
 
 The table has 32 × 32 = 1,024 rows because each head has 32 half-keys per side, which is the product trick from the previous section.
 
-### The memory layer is big but cheap
-
-| | SwiGLU feed-forward (block 0) | Memory layer (block 1) | A feed-forward layer as big as the memory |
-|---|---:|---:|---:|
-| Learned numbers | 3,072 | about 37,000 | about 33,000 |
-| Work per token (multiply-adds) | 3,072 | about 4,800 | about 33,000 |
-| How much of it each token uses | All of it | 16 of the 1,024 table rows | All of it |
-
-The memory layer holds 12× more learned numbers than the feed-forward layer it replaced, for about 1.5× the work. A dense feed-forward layer of the same size would cost about 7× more work per token than the memory layer. The memory's work is the query (2,048), the half-key scores (2,048) and blending 16 rows of 32 numbers (512).
-
-## Following one sentence through the model
+## Following through the model
 
 Given *"The capital of France is"*, our trained toy model puts a probability of **0.88** on "paris", and that answer comes from the memory table. Here is the path the sentence takes:
 
@@ -201,38 +162,6 @@ $$\frac{\partial L}{\partial v_i} = w_i \, \frac{\partial L}{\partial m} \;\; \t
 In words: each chosen row is nudged toward whatever would have made the right next word more likely, in proportion to how much weight it got. A row that was not read had no effect on the answer, so it does not change.
 
 The keys and the query learn too. The gradient flows through the softmax weights into the chosen rows' scores, then into their half-keys and the query layer. If a row helped, the model learns to score it higher for that kind of context. Over training, different questions spread out over the table, and each settles on a few rows of its own.
-
-Our toy model shows this clearly, measured at the "is" token across all 1,000 fact prompts:
-
-| Training step | Distinct rows read | Average weight on each head's top row | Facts answered correctly |
-|---|---:|---:|---:|
-| 0 (random start) | about 20 | 0.16 | 1 of 1,000 |
-| 500 | 29 | 0.33 | 2 of 1,000 |
-| 2,000 | 536 | 0.69 | 79 of 1,000 |
-| 8,000 (trained) | 848 | 0.69 | 840 of 1,000 |
-
-At the start, every question reads nearly the same ~20 rows, because the untrained query only sees the sentence template. By the end, the questions use 848 of the 1,024 rows, and each head puts most of its weight on one row (0.69, against 0.125 if the weight were spread evenly over 8).
-
-> **Practical caveat:** with the AdamW optimizer, a row that stops being read can keep drifting for a few steps, because the optimizer's momentum (and weight decay, when it is switched on) keeps acting on it without a new gradient.
-
-## What we saw in a toy experiment
-
-*On 1,000 "the capital of X is Y" facts, adding the memory layer raised the toy model from 400 to 840 correct answers, and switching the memory off afterwards dropped it to 44.*
-
-**Setup.** The facts are 20 real countries plus 980 made-up pairs such as `land007 → city007`. Each fact appears in two sentences ("the capital of france is paris ." and "paris is the capital of france ."), for 2,000 training sentences and a 2,005-word vocabulary. The word embeddings are frozen at random values, so the facts have to be stored inside the layers. All models share the same seed, data order and 8,000 training steps; only the last part of block 1 changes.
-
-| Block 1 ends in | Facts correct (of 1,000) | P("paris" \| France) | P("tokyo" \| Japan) |
-|---|---:|---:|---:|
-| Small feed-forward layer (no memory) | 400 | 0.14 | 0.01 |
-| Memory layer | 840 | 0.88 | 0.85 |
-| Memory layer, switched off after training | 44 | 0.00 | 0.00 |
-| Feed-forward layer as big as the memory | 1,000 | 0.99 | 0.99 |
-
-Three things stand out:
-
-- **The memory holds the facts.** The trained memory model falls from 840 to 44 when its table is removed. The rest of the network sets up the question but cannot answer it alone.
-- **The memory adds capacity cheaply.** It doubles what the small model gets right, for about 1.5× the work per token.
-- **At toy size, brute force still wins.** A feed-forward layer as big as the memory gets all 1,000 right, but it does about 7× more work per token. At this scale that is affordable; at the scale of real language models it is not, and that gap is where memory layers earn their place.
 
 ## Why this matters at scale
 
